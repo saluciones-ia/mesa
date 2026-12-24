@@ -28,6 +28,8 @@ import {
   type StaffRole,
 } from "@/lib/restaurant/model";
 import { clearSession, readSession } from "@/lib/restaurant/session";
+import { alertsFor } from "@/lib/restaurant/sync-merge";
+import { alertPermission, enableAlerts, ping } from "@/lib/restaurant/notify";
 import { useMesa } from "@/lib/restaurant/store";
 
 type Actor = { id: string; name: string; role: StaffRole | "admin" };
@@ -123,6 +125,61 @@ function RoleShell({ book, person, onLock }: { book: Book; person: Actor; onLock
   return <OwnerApp book={book} person={person} onLock={onLock} />;
 }
 
+function isFloorRole(role: Actor["role"]): role is "mesero" | "cocinero" | "cajera" {
+  return role === "mesero" || role === "cocinero" || role === "cajera";
+}
+
+function StaffAlerts({ book, role }: { book: Book; role: Actor["role"] }) {
+  const watched = isFloorRole(role);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const seen = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!watched) return;
+    setPermission(alertPermission());
+    void navigator.serviceWorker?.register("/mesa-sw.js").catch(() => undefined);
+  }, [watched]);
+
+  useEffect(() => {
+    if (!isFloorRole(role)) return;
+    const events = alertsFor(book, role);
+    if (seen.current === null) {
+      seen.current = new Set(events.map((event) => event.id));
+      return;
+    }
+    for (const event of events) {
+      if (seen.current.has(event.id)) continue;
+      seen.current.add(event.id);
+      void ping(event.title, event.body, event.id);
+    }
+  }, [book, role]);
+
+  if (!watched || permission === "granted") return null;
+
+  return (
+    <div className="mb-4 rounded-xl border border-line bg-surface p-4">
+      <p className="font-medium">Avisos en este celular</p>
+      <p className="mt-1 text-sm text-muted">
+        {permission === "denied"
+          ? "Están bloqueados. Ábrelos en los ajustes del navegador para este sitio y deja MESA abierto."
+          : permission === "unsupported"
+            ? "Este navegador no muestra avisos. Deja esta página abierta."
+            : "Actívalos para que el celular te avise de comandas, llamados y cuentas aunque cambies de aplicación."}
+      </p>
+      {permission === "default" ? (
+        <Button
+          className="mt-3"
+          onClick={() => {
+            void enableAlerts().then((next) => setPermission(next));
+          }}
+        >
+          Activar avisos
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function Shell({
   book,
   person,
@@ -207,6 +264,7 @@ function Shell({
           </div>
         </header>
         <div className="px-4 py-5 md:px-6">
+          <StaffAlerts book={book} role={person.role} />
           {book.status !== "activo" ? (
             <p className="mb-4 text-sm text-warn">
               Suspendido. {book.suspendNote || "Falta de pago"}. El equipo no puede operar hasta que lo reactives.

@@ -9,7 +9,9 @@ npm run dev
 
 Abre `http://127.0.0.1:8080`.
 
-Accesos de demostración:
+El mesero, el cocinero y la cajera deben pulsar **Activar avisos** en su celular y dejar MESA abierto. Así les llega la comanda, el llamado o la cuenta. Los equipos conectados a este mismo servidor ven los mismos pedidos.
+
+Accesos de demostración (cámbialos antes de usarlo con un cliente):
 
 - Administrador: `admin@mesa.app` / `mesa`
 - Dueño de Casa Norte: `ana` / `norte`
@@ -17,4 +19,4 @@ Accesos de demostración:
 - Cajera: `marta` / `caja`
 - Cocinero: `coco` / `fuego`
 
-Los pedidos se guardan en el navegador. Dos teléfonos distintos todavía no comparten la misma comanda.
+La transferencia de la cuenta es una simulación. No hay cobro real.

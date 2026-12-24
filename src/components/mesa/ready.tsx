@@ -1,14 +1,18 @@
 import { useEffect, type ReactNode } from "react";
+import { startMesaSync } from "@/lib/restaurant/live";
 import { useMesa } from "@/lib/restaurant/store";
 
 export function MesaReady({ children }: { children: ReactNode }) {
   useEffect(() => {
-    void useMesa.persist.rehydrate();
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === "mesa-casa-norte-v1") void useMesa.persist.rehydrate();
+    let stop = () => {};
+    let cancel = false;
+    void useMesa.persist.rehydrate().then(() => {
+      if (!cancel) stop = startMesaSync();
+    });
+    return () => {
+      cancel = true;
+      stop();
     };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   return children;
