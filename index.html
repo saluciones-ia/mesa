@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MESA</title>
+    <meta name="description" content="Pedidos de restaurante por la página de la mesa." />
+    <link rel="icon" href="public/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #12110f;
+        --surface: #1b1a17;
+        --subtle: #25231e;
+        --fg: #f4f0e8;
+        --muted: #a39e93;
+        --line: #34312b;
+        --bone: #efeae1;
+        --ink: #141311;
+        --warn: #c6a57a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: Outfit, system-ui, sans-serif;
+      }
+      main { max-width: 32rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+      h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 500; letter-spacing: -0.03em; }
+      h1 { font-size: 3.25rem; line-height: 0.95; margin: 0.25rem 0 0; }
+      p { color: var(--muted); line-height: 1.45; }
+      label { display: block; margin-top: 1rem; font-size: 0.875rem; color: var(--muted); }
+      input {
+        width: 100%;
+        height: 3rem;
+        margin-top: 0.4rem;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--subtle);
+        color: var(--fg);
+        padding: 0 0.75rem;
+        font: inherit;
+      }
+      button, .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 3rem;
+        margin-top: 1rem;
+        padding: 0 1rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: var(--bone);
+        color: var(--ink);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.line { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+      .error { color: var(--warn); font-size: 0.875rem; }
+      .card {
+        margin-top: 0.75rem;
+        padding: 1rem;
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        background: var(--surface);
+      }
+      .card strong { display: block; }
+      .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      .top { display: flex; justify-content: space-between; align-items: center; }
+      a { color: var(--bone); }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script>
+      const ACCOUNTS = [
+        { id: "admin", name: "Administrador", user: "admin", email: "admin@mesa.app", password: "mesa", role: "admin" },
+        { id: "ana", name: "Ana Ruiz", user: "ana", email: "ana@norte.mesa", password: "norte", role: "dueno" },
+        { id: "luis", name: "Luis", user: "luis", email: "luis@norte.mesa", password: "sala", role: "mesero" },
+        { id: "marta", name: "Marta", user: "marta", email: "marta@norte.mesa", password: "caja", role: "cajera" },
+        { id: "coco", name: "Coco", user: "coco", email: "coco@norte.mesa", password: "fuego", role: "cocinero" },
+      ];
+      const MENU = [
+        ["Ostiones al mezcal", 245],
+        ["Ribeye al carbón", 640],
+        ["Mezcal espadín", 180],
+        ["Café de olla", 60],
+      ];
+      const ROLE = { admin: "Administrador", dueno: "Dueño", mesero: "Mesero", cajera: "Cajera", cocinero: "Cocinero" };
+      const KEY = "mesa-pagina-publica";
+
+      function load() {
+        try { return JSON.parse(localStorage.getItem(KEY)) || { orders: [], calls: [] }; }
+        catch { return { orders: [], calls: [] }; }
+      }
+      function save(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
+      function session() { return sessionStorage.getItem("mesa-pagina-quien"); }
+      function esc(value) {
+        return String(value).replace(/[&<>"]/g, (char) => ({ "&": "&", "<": "<", ">": ">", '"': """ }[char]));
+      }
+
+      function paint() {
+        const who = ACCOUNTS.find((account) => account.id === session());
+        const root = document.getElementById("app");
+        if (!who) { root.innerHTML = loginHtml(); bindLogin(); return; }
+        const state = load();
+        root.innerHTML = homeHtml(who, state);
+        bindHome(who);
+      }
+
+      function loginHtml() {
+        return `
+          <p>Acceso público</p>
+          <h1>MESA</h1>
+          <p>Entra con tu correo o usuario. El comensal pide desde la mesa, sin descargar nada.</p>
+          <form id="login">
+            <label>Correo o usuario<input name="id" autocomplete="username" required /></label>
+            <label>Contraseña<input name="password" type="password" autocomplete="current-password" required /></label>
+            <p id="err" class="error"></p>
+            <button type="submit">Entrar</button>
+          </form>
+          <button class="line" id="guest" type="button">Soy comensal</button>`;
+      }
+
+      function homeHtml(who, state) {
+        const mine = who.role === "cocinero"
+          ? state.orders.filter((order) => order.status === "nuevo")
+          : who.role === "mesero"
+            ? state.calls
+            : who.role === "cajera"
+              ? state.calls.filter((call) => call.reason === "cuenta")
+              : state.orders;
+        const list = mine.length
+          ? mine.map((item) => `<article class="card"><strong>${esc(item.title)}</strong><span>${esc(item.body)}</span></article>`).join("")
+          : `<p>Nada pendiente.</p>`;
+        const guest = who.role === "comensal" ? guestHtml() : "";
+        return `
+          <div class="top">
+            <p>${esc(who.name)} · ${ROLE[who.role] || "Comensal"}</p>
+            <button class="line" id="out" type="button">Salir</button>
+          </div>
+          <h1>${who.role === "comensal" ? "Mesa 03" : "Casa Norte"}</h1>
+          ${who.role === "admin" ? adminHtml() : ""}
+          ${guest}
+          ${who.role !== "comensal" && who.role !== "admin" ? `<h2>Pendientes</h2>${list}` : ""}
+          ${who.role === "mesero" || who.role === "cocinero" || who.role === "cajera" ? `<button id="avisos" type="button">Activar avisos</button>` : ""}`;
+      }
+
+      function adminHtml() {
+        return `
+          <article class="card"><strong>Casa Norte</strong>Ciudad de México · Activo</article>
+          <article class="card"><strong>Taller Loma</strong>Oaxaca · Activo</article>
+          <article class="card"><strong>Fondo Sur</strong>Puebla · Suspendido</article>`;
+      }
+
+      function guestHtml() {
+        return `
+          <div class="row" id="menu">
+            ${MENU.map(([name, price], index) => `<button class="line" data-add="${index}" type="button">${esc(name)} · $${price}</button>`).join("")}
+          </div>
+          <button id="cuenta" class="line" type="button">Pedir la cuenta</button>`;
+      }
+
+      function bindLogin() {
+        document.getElementById("login").onsubmit = (event) => {
+          event.preventDefault();
+          const data = new FormData(event.target);
+          const id = String(data.get("id") || "").trim().toLowerCase();
+          const password = String(data.get("password") || "");
+          const account = ACCOUNTS.find((item) => (item.user === id || item.email === id) && item.password === password);
+          if (!account) {
+            document.getElementById("err").textContent = "Ese acceso no existe.";
+            return;
+          }
+          sessionStorage.setItem("mesa-pagina-quien", account.id);
+          paint();
+        };
+        document.getElementById("guest").onclick = () => {
+          sessionStorage.setItem("mesa-pagina-quien", "guest");
+          paint();
+        };
+      }
+
+      function bindHome(who) {
+        document.getElementById("out").onclick = () => {
+          sessionStorage.removeItem("mesa-pagina-quien");
+          paint();
+        };
+        document.querySelectorAll("[data-add]").forEach((button) => {
+          button.onclick = () => {
+            const [name] = MENU[Number(button.dataset.add)];
+            const state = load();
+            state.orders.unshift({ title: "Nueva comanda", body: `Mesa 03 · ${name}`, status: "nuevo" });
+            save(state);
+            notify("Nueva comanda", `Mesa 03 · ${name}`);
+            button.textContent = "Enviado a cocina";
+          };
+        });
+        const bill = document.getElementById("cuenta");
+        if (bill) bill.onclick = () => {
+          const state = load();
+          state.calls.unshift({ title: "Piden la cuenta", body: "Mesa 03 pide la cuenta", reason: "cuenta" });
+          save(state);
+          notify("Piden la cuenta", "Mesa 03");
+          bill.textContent = "Cuenta pedida";
+        };
+        const alerts = document.getElementById("avisos");
+        if (alerts) alerts.onclick = async () => {
+          if (!("Notification" in window)) { alerts.textContent = "Este navegador no avisa"; return; }
+          const permission = await Notification.requestPermission();
+          alerts.textContent = permission === "granted" ? "Avisos activos" : "Avisos bloqueados";
+        };
+      }
+
+      function notify(title, body) {
+        if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body });
+      }
+
+      if (!ACCOUNTS.some((account) => account.id === "guest")) {
+        ACCOUNTS.push({ id: "guest", name: "Comensal", role: "comensal" });
+      }
+      paint();
+    </script>
+  </body>
+</html>
